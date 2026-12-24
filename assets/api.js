@@ -1,0 +1,2 @@
+const endpoint='api/index.php?route=';
+export async function api(route,method='GET',body=null){const opts={method,credentials:'same-origin',headers:{}};if(body!==null){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(body)}const r=await fetch(endpoint+encodeURI(route),opts);let d;try{d=await r.json()}catch{throw Error('Réponse du serveur invalide')}if(!r.ok||!d.success){const detail=d.errors?Object.entries(d.errors).map(([k,v])=>`${k}: ${v}`).join(' · '):'';throw Error(detail||d.message||'Erreur inconnue')}return d}
