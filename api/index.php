@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
 
 try {
+    // INITIALISATION
     $method = $_SERVER['REQUEST_METHOD'];
 
     $path = trim($_GET['route'] ?? '', '/');
@@ -27,150 +28,14 @@ try {
         require __DIR__ . '/routes/enquetes.php';
     }
 
-    // INDICES ET HYPOTHÈSES
-    if (in_array($res, ['indices', 'hypotheses'], true)) {
+    // INDICES
+    if ($res === 'indices') {
+        require __DIR__ . '/routes/indices.php';
+    }
 
-        $u = creator();
-        $table = $res;
-
-        $d = $method === 'POST' || $method === 'PUT'
-            ? input()
-            : [];
-
-        if ($method === 'POST') {
-
-            required($d, ['texte']);
-
-            $enqueteId = filter_var(
-                $d['enquete_id'] ?? null,
-                FILTER_VALIDATE_INT
-            );
-
-            if (!$enqueteId) {
-                respond(422, [
-                    'success' => false,
-                    'errors' => [
-                        'enquete_id' => 'ID invalide'
-                    ]
-                ]);
-            }
-
-            owned($db, $enqueteId, $u);
-
-            if ($res === 'indices') {
-
-                $s = $db->prepare(
-                    'INSERT INTO indices
-                     (enquete_id, texte)
-                     VALUES (?, ?)'
-                );
-
-                $s->execute([
-                    $enqueteId,
-                    trim($d['texte'])
-                ]);
-
-            } else {
-
-                $s = $db->prepare(
-                    'INSERT INTO hypotheses
-                     (enquete_id, texte, correcte)
-                     VALUES (?, ?, ?)'
-                );
-
-                $s->execute([
-                    $enqueteId,
-                    trim($d['texte']),
-                    !empty($d['correcte']) ? 1 : 0
-                ]);
-            }
-
-            respond(201, [
-                'success' => true,
-                'id' => (int) $db->lastInsertId()
-            ]);
-        }
-
-        if (!$id) {
-            respond(404, [
-                'success' => false,
-                'message' => 'Introuvable'
-            ]);
-        }
-
-        $s = $db->prepare(
-            "SELECT enquete_id FROM $table WHERE id = ?"
-        );
-
-        $s->execute([$id]);
-        $row = $s->fetch();
-
-        if (!$row) {
-            respond(404, [
-                'success' => false,
-                'message' => 'Introuvable'
-            ]);
-        }
-
-        owned($db, (int) $row['enquete_id'], $u);
-
-        if ($method === 'DELETE') {
-
-            $s = $db->prepare(
-                "DELETE FROM $table WHERE id = ?"
-            );
-
-            $s->execute([$id]);
-
-            respond(200, ['success' => true]);
-        }
-
-        if ($method === 'PUT') {
-
-            required($d, ['texte']);
-
-            if ($res === 'indices') {
-
-                $s = $db->prepare(
-                    'UPDATE indices SET texte = ? WHERE id = ?'
-                );
-
-                $s->execute([
-                    trim($d['texte']),
-                    $id
-                ]);
-
-            } elseif (array_key_exists('correcte', $d)) {
-
-                $s = $db->prepare(
-                    'UPDATE hypotheses
-                     SET texte = ?, correcte = ?
-                     WHERE id = ?'
-                );
-
-                $s->execute([
-                    trim($d['texte']),
-                    !empty($d['correcte']) ? 1 : 0,
-                    $id
-                ]);
-
-            } else {
-
-                // Conserver le statut de la bonne hypothèse.
-                $s = $db->prepare(
-                    'UPDATE hypotheses
-                     SET texte = ?
-                     WHERE id = ?'
-                );
-
-                $s->execute([
-                    trim($d['texte']),
-                    $id
-                ]);
-            }
-
-            respond(200, ['success' => true]);
-        }
+    // HYPOTHÈSES
+    if ($res === 'hypotheses') {
+        require __DIR__ . '/routes/hypotheses.php';
     }
 
     // GESTION DES PREUVES
@@ -178,6 +43,7 @@ try {
 
         $u = creator();
 
+        // RÉCUPÉRER LES PREUVES
         if ($method === 'GET') {
 
             $hypotheseId = filter_var(
@@ -233,6 +99,7 @@ try {
             ]);
         }
 
+        // ENREGISTRER LES PREUVES
         if ($method === 'PUT') {
 
             $data = input();
@@ -296,6 +163,7 @@ try {
 
             $ids = array_values(array_unique($ids));
 
+            // VÉRIFICATION DES INDICES
             $verification = $db->prepare(
                 'SELECT id
                  FROM indices
@@ -320,6 +188,7 @@ try {
                 }
             }
 
+            // TRANSACTION MYSQL
             $db->beginTransaction();
 
             try {
@@ -370,6 +239,7 @@ try {
 
         $u = user();
 
+        // HISTORIQUE
         if ($method === 'GET') {
 
             $s = $db->prepare(
@@ -389,6 +259,7 @@ try {
             ]);
         }
 
+        // SOUMETTRE UNE DÉDUCTION
         if ($method === 'POST') {
 
             $d = input();
@@ -414,6 +285,7 @@ try {
                 ]);
             }
 
+            // VÉRIFIER L'ENQUÊTE
             $s = $db->prepare(
                 "SELECT id FROM enquetes
                  WHERE id = ? AND statut = 'publie'"
@@ -428,6 +300,7 @@ try {
                 ]);
             }
 
+            // VÉRIFIER L'HYPOTHÈSE
             $s = $db->prepare(
                 'SELECT id, correcte
                  FROM hypotheses
@@ -446,6 +319,7 @@ try {
                 ]);
             }
 
+            // RÉCUPÉRER LES PREUVES CORRECTES
             $s = $db->prepare(
                 'SELECT p.indice_id
                  FROM preuves p
@@ -461,6 +335,7 @@ try {
                 $s->fetchAll(PDO::FETCH_COLUMN)
             );
 
+            // RÉCUPÉRER LES INDICES AUTORISÉS
             $s = $db->prepare(
                 'SELECT id FROM indices WHERE enquete_id = ?'
             );
@@ -479,6 +354,7 @@ try {
             );
 
             foreach ($chosen as $v) {
+
                 if (!in_array($v, $allowed, true)) {
                     respond(422, [
                         'success' => false,
@@ -489,6 +365,7 @@ try {
                 }
             }
 
+            // CALCUL DU SCORE
             $proofPoints = count(
                 array_intersect($correct, $chosen)
             );
@@ -505,6 +382,7 @@ try {
 
             $score = min($max, $score);
 
+            // ENREGISTRER LA TENTATIVE
             $s = $db->prepare(
                 'INSERT INTO tentatives
                  (user_id, enquete_id, hypothese_id, score, maximum)
@@ -528,8 +406,14 @@ try {
                 'preuves_attendues' => count($correct)
             ]);
         }
+
+        respond(405, [
+            'success' => false,
+            'message' => 'Méthode non autorisée'
+        ]);
     }
 
+    // ROUTE INCONNUE
     respond(404, [
         'success' => false,
         'message' => 'Route inconnue'
